@@ -1,0 +1,42 @@
+ncsim> 
+ncsim> database -open waves -into waves.shm -default
+Created default SHM database waves
+ncsim> probe -create -shm tb_riscv_single_cycle_cpu_all_cases.checks tb_riscv_single_cycle_cpu_all_cases.clk tb_riscv_single_cycle_cpu_all_cases.cycles tb_riscv_single_cycle_cpu_all_cases.errors tb_riscv_single_cycle_cpu_all_cases.i tb_riscv_single_cycle_cpu_all_cases.illegal_instruction tb_riscv_single_cycle_cpu_all_cases.illegal_seen tb_riscv_single_cycle_cpu_all_cases.instruction tb_riscv_single_cycle_cpu_all_cases.pc tb_riscv_single_cycle_cpu_all_cases.reset
+Created probe 1
+ncsim> run
+[PASS]                         RESET_PC expected=0x00000000 actual=0x00000000 cycle=0
+[PASS]        PC_OF_INVALID_INSTRUCTION expected=0x00000064 actual=0x00000064 cycle=22
+[PASS]   ILLEGAL_FLAG_AT_INVALID_OPCODE expected=0x00000001 actual=0x00000001 cycle=22
+[PASS]           FINAL_PC_AFTER_ILLEGAL expected=0x00000068 actual=0x00000068 cycle=23
+[PASS]                          ADDI_x1 expected=0x0000000a actual=0x0000000a cycle=23
+[PASS]                          ADDI_x2 expected=0x00000014 actual=0x00000014 cycle=23
+[PASS]                           ADD_x3 expected=0x0000001e actual=0x0000001e cycle=23
+[PASS]                           SUB_x4 expected=0x0000000a actual=0x0000000a cycle=23
+[PASS]                           AND_x5 expected=0x00000000 actual=0x00000000 cycle=23
+[PASS]                            OR_x6 expected=0x0000001e actual=0x0000001e cycle=23
+[PASS]                           XOR_x7 expected=0x0000001e actual=0x0000001e cycle=23
+[PASS]                 ADDI_NEGATIVE_x8 expected=0xfffffffb actual=0xfffffffb cycle=23
+[PASS]                          ANDI_x9 expected=0x0000000b actual=0x0000000b cycle=23
+[PASS]                          ORI_x10 expected=0x00000010 actual=0x00000010 cycle=23
+[PASS]                         XORI_x11 expected=0x00000013 actual=0x00000013 cycle=23
+[PASS]                           LW_x12 expected=0x0000001e actual=0x0000001e cycle=23
+[PASS]         TAKEN_BRANCH_SKIPPED_x13 expected=0x00000000 actual=0x00000000 cycle=23
+[PASS]                          LUI_x14 expected=0x12345000 actual=0x12345000 cycle=23
+[PASS]                        AUIPC_x15 expected=0x00001044 actual=0x00001044 cycle=23
+[PASS]                     JAL_LINK_x16 expected=0x0000004c actual=0x0000004c cycle=23
+[PASS]           JALR_TARGET_RESULT_x17 expected=0x00000007 actual=0x00000007 cycle=23
+[PASS]                    JALR_BASE_x19 expected=0x00000060 actual=0x00000060 cycle=23
+[PASS]                    JALR_LINK_x20 expected=0x0000005c actual=0x0000005c cycle=23
+[PASS]   JALR_SKIPPED_x21_BEFORE_TARGET expected=0x0000002a actual=0x0000002a cycle=23
+[PASS]             SW_DATA_MEMORY_WORD0 expected=0x0000001e actual=0x0000001e cycle=23
+[PASS]                x0_HARDWIRED_ZERO expected=0x00000000 actual=0x00000000 cycle=23
+[PASS]                  EXECUTED_CYCLES expected=0x00000017 actual=0x00000017 cycle=23
+[PASS]      ILLEGAL_OPCODE_WAS_OBSERVED expected=0x00000001 actual=0x00000001 cycle=23
+------------------------------------------------------------
+SELF-CHECKING REGRESSION: checks=28 failures=0
+OVERALL RESULT: PASS
+Waveform: cpu_all_cases.vcd
+------------------------------------------------------------
+Simulation complete via $finish(1) at time 246 NS + 0
+./day30_tb.v:159         $finish;
+ncsim> 

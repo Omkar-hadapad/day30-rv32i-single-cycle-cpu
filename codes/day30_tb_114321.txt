@@ -1,0 +1,161 @@
+`timescale 1ns/1ps
+// Scenario-based, self-checking regression for the educational RV32I-subset CPU.
+// Dumps cpu_all_cases.vcd for waveform inspection in GTKWave/SimVision.
+module tb_riscv_single_cycle_cpu_all_cases;
+    reg clk = 1'b0;
+    reg reset = 1'b1;
+    wire [31:0] pc;
+    wire [31:0] instruction;
+    wire illegal_instruction;
+
+    integer cycles, errors, checks, i;
+    integer illegal_seen;
+
+    riscv_single_cycle_cpu dut (
+        .clk(clk), .reset(reset), .pc(pc),
+        .instruction(instruction), .illegal_instruction(illegal_instruction)
+    );
+    always #5 clk = ~clk;
+
+    // RV32 instruction encoders used to construct readable test scenarios.
+    function [31:0] enc_r;
+        input [6:0] f7; input [4:0] r2; input [4:0] r1;
+        input [2:0] f3; input [4:0] rd; input [6:0] op;
+        begin enc_r = {f7,r2,r1,f3,rd,op}; end
+    endfunction
+    function [31:0] enc_i;
+        input integer imm; input [4:0] r1; input [2:0] f3;
+        input [4:0] rd; input [6:0] op;
+        begin enc_i = {imm[11:0],r1,f3,rd,op}; end
+    endfunction
+    function [31:0] enc_s;
+        input integer imm; input [4:0] r2; input [4:0] r1;
+        input [2:0] f3; input [6:0] op;
+        begin enc_s = {imm[11:5],r2,r1,f3,imm[4:0],op}; end
+    endfunction
+    function [31:0] enc_b;
+        input integer imm; input [4:0] r2; input [4:0] r1;
+        input [2:0] f3; input [6:0] op;
+        begin enc_b = {imm[12],imm[10:5],r2,r1,f3,imm[4:1],imm[11],op}; end
+    endfunction
+    function [31:0] enc_u;
+        input [19:0] imm20; input [4:0] rd; input [6:0] op;
+        begin enc_u = {imm20,rd,op}; end
+    endfunction
+    function [31:0] enc_j;
+        input integer imm; input [4:0] rd; input [6:0] op;
+        begin enc_j = {imm[20],imm[10:1],imm[11],imm[19:12],rd,op}; end
+    endfunction
+
+    task check32;
+        input [255:0] label;
+        input [31:0] expected;
+        input [31:0] actual;
+        begin
+            checks = checks + 1;
+            if (actual !== expected) begin
+                errors = errors + 1;
+                $display("[FAIL] %-30s expected=0x%08h actual=0x%08h cycle=%0d", label, expected, actual, cycles);
+            end else begin
+                $display("[PASS] %-30s expected=0x%08h actual=0x%08h cycle=%0d", label, expected, actual, cycles);
+            end
+        end
+    endtask
+
+    // Count completed non-reset rising edges and capture whether illegal decode occurs.
+    always @(posedge clk) begin
+        if (!reset) begin
+            cycles = cycles + 1;
+            if (illegal_instruction === 1'b1) illegal_seen = 1;
+        end
+    end
+
+    initial begin
+        $dumpfile("cpu_all_cases.vcd");
+        $dumpvars(0, tb_riscv_single_cycle_cpu_all_cases);
+        cycles = 0; errors = 0; checks = 0; illegal_seen = 0;
+
+        for (i=0; i<64; i=i+1) begin
+            dut.imem[i] = 32'h00000013; // ADDI x0,x0,0 (NOP-like)
+            dut.dmem[i] = 32'b0;
+        end
+
+        // Scenario: ALU -> immediate ALU -> memory -> taken/not-taken branch
+        // -> LUI/AUIPC -> JAL -> JALR -> deliberately illegal instruction.
+        dut.imem[0]  = enc_i(10, 0, 3'b000, 1, 7'b0010011); // ADDI x1, x0, 10
+        dut.imem[1]  = enc_i(20, 0, 3'b000, 2, 7'b0010011); // ADDI x2, x0, 20
+        dut.imem[2]  = enc_r(0, 2, 1, 3'b000, 3, 7'b0110011); // ADD x3,x1,x2 = 30
+        dut.imem[3]  = enc_r(7'b0100000, 1, 2, 3'b000, 4, 7'b0110011); // SUB x4,x2,x1 = 10
+        dut.imem[4]  = enc_r(0, 2, 1, 3'b111, 5, 7'b0110011); // AND x5 = 0
+        dut.imem[5]  = enc_r(0, 2, 1, 3'b110, 6, 7'b0110011); // OR x6 = 30
+        dut.imem[6]  = enc_r(0, 2, 1, 3'b100, 7, 7'b0110011); // XOR x7 = 30
+        dut.imem[7]  = enc_i(-5, 0, 3'b000, 8, 7'b0010011); // ADDI x8,x0,-5
+        dut.imem[8]  = enc_i(15, 8, 3'b111, 9, 7'b0010011); // ANDI x9,x8,15 = 11
+        dut.imem[9]  = enc_i(16, 0, 3'b110, 10, 7'b0010011); // ORI x10 = 16
+        dut.imem[10] = enc_i(3, 10, 3'b100, 11, 7'b0010011); // XORI x11 = 19
+        dut.imem[11] = enc_s(0, 3, 0, 3'b010, 7'b0100011); // SW x3,0(x0)
+        dut.imem[12] = enc_i(0, 0, 3'b010, 12, 7'b0000011); // LW x12,0(x0) = 30
+        dut.imem[13] = enc_b(8, 12, 3, 3'b000, 7'b1100011); // BEQ taken -> index 15
+        dut.imem[14] = enc_i(99, 0, 3'b000, 13, 7'b0010011); // skipped; x13 stays 0
+        dut.imem[15] = enc_b(8, 2, 1, 3'b000, 7'b1100011); // BEQ not taken
+        dut.imem[16] = enc_u(20'h12345, 14, 7'b0110111); // LUI x14 = 0x12345000
+        dut.imem[17] = enc_u(20'h00001, 15, 7'b0010111); // AUIPC x15 = PC(68)+4096
+        dut.imem[18] = enc_j(8, 16, 7'b1101111); // JAL x16,+8; link=76 -> index 20
+        dut.imem[19] = enc_i(99, 0, 3'b000, 17, 7'b0010011); // skipped
+        dut.imem[20] = enc_i(7, 0, 3'b000, 17, 7'b0010011); // ADDI x17=7
+        dut.imem[21] = enc_i(96, 0, 3'b000, 19, 7'b0010011); // x19=target byte address 96
+        dut.imem[22] = enc_i(0, 19, 3'b000, 20, 7'b1100111); // JALR x20,0(x19), link=92 -> index 24
+        dut.imem[23] = enc_i(99, 0, 3'b000, 21, 7'b0010011); // skipped
+        dut.imem[24] = enc_i(42, 0, 3'b000, 21, 7'b0010011); // ADDI x21=42
+        dut.imem[25] = 32'hFFFFFFFF; // invalid opcode: must assert illegal_instruction
+
+        repeat (2) @(posedge clk);
+        #1;
+        check32("RESET_PC", 0, pc);
+        @(negedge clk); reset = 0;
+
+        // Reach the invalid instruction at index 25 (byte PC=100) and
+        // check its combinational decode before the edge that consumes it.
+        // 22 legal instructions execute before this point.
+        repeat (22) @(posedge clk);
+        #1;
+        check32("PC_OF_INVALID_INSTRUCTION", 32'd100, pc);
+        check32("ILLEGAL_FLAG_AT_INVALID_OPCODE", 1, {31'b0,illegal_instruction});
+        @(posedge clk);
+        #1;
+        // The invalid instruction advances PC but must not corrupt state.
+        check32("FINAL_PC_AFTER_ILLEGAL", 32'd104, pc);
+        check32("ADDI_x1", 10, dut.regs[1]);
+        check32("ADDI_x2", 20, dut.regs[2]);
+        check32("ADD_x3", 30, dut.regs[3]);
+        check32("SUB_x4", 10, dut.regs[4]);
+        check32("AND_x5", 0, dut.regs[5]);
+        check32("OR_x6", 30, dut.regs[6]);
+        check32("XOR_x7", 30, dut.regs[7]);
+        check32("ADDI_NEGATIVE_x8", 32'hFFFFFFFB, dut.regs[8]);
+        check32("ANDI_x9", 11, dut.regs[9]);
+        check32("ORI_x10", 16, dut.regs[10]);
+        check32("XORI_x11", 19, dut.regs[11]);
+        check32("LW_x12", 30, dut.regs[12]);
+        check32("TAKEN_BRANCH_SKIPPED_x13", 0, dut.regs[13]);
+        check32("LUI_x14", 32'h12345000, dut.regs[14]);
+        check32("AUIPC_x15", 32'h00001044, dut.regs[15]);
+        check32("JAL_LINK_x16", 76, dut.regs[16]);
+        check32("JALR_TARGET_RESULT_x17", 7, dut.regs[17]);
+        check32("JALR_BASE_x19", 96, dut.regs[19]);
+        check32("JALR_LINK_x20", 92, dut.regs[20]);
+        check32("JALR_SKIPPED_x21_BEFORE_TARGET", 42, dut.regs[21]);
+        check32("SW_DATA_MEMORY_WORD0", 30, dut.dmem[0]);
+        check32("x0_HARDWIRED_ZERO", 0, dut.regs[0]);
+        check32("EXECUTED_CYCLES", 23, cycles);
+        check32("ILLEGAL_OPCODE_WAS_OBSERVED", 1, illegal_seen);
+
+        $display("------------------------------------------------------------");
+        $display("SELF-CHECKING REGRESSION: checks=%0d failures=%0d", checks, errors);
+        if (errors == 0) $display("OVERALL RESULT: PASS");
+        else             $display("OVERALL RESULT: FAIL");
+        $display("Waveform: cpu_all_cases.vcd");
+        $display("------------------------------------------------------------");
+        $finish;
+    end
+endmodule
